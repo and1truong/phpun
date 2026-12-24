@@ -1080,3 +1080,39 @@ private-get
 "#
     );
 }
+
+#[test]
+fn modulo_nan_emits_warning_then_precision_deprecation() {
+    let (out, err, code) = eval(
+        "modulo_nan_diagnostics.php",
+        r#"<?php
+error_reporting(-1);
+$d = [];
+set_error_handler(function($s, $m) use (&$d) { $d[] = [$s, $m]; return true; });
+function mod_left($v) { foreach ([0] as $i) return $v % NAN; }
+function mod_right($v) { foreach ([0] as $i) return NAN % $v; }
+try { mod_left(1); } catch (Throwable $e) { echo get_class($e), "\n"; }
+echo mod_right(1), "\n";
+foreach ([INF, -INF, 1.5, 2.0] as $v) {
+    try { echo 1 % $v, "\n"; } catch (Throwable $e) { echo get_class($e), ":", $e->getMessage(), "\n"; }
+}
+try { echo 1 % 0; } catch (Throwable $e) { echo get_class($e), ":", $e->getMessage(), "\n"; }
+foreach ($d as $x) { echo $x[0], ':', $x[1], "\n"; }
+error_reporting(0);
+$q = [];
+set_error_handler(function($s, $m) use (&$q) { $q[] = [$s, $m]; return true; });
+try { mod_left(1); } catch (Throwable $e) { echo get_class($e), "\n"; }
+foreach ($q as $x) { echo $x[0], ':', $x[1], "\n"; }
+echo 'quiet=', count($q), "\n";
+restore_error_handler();
+try { mod_left(1); } catch (Throwable $e) { echo get_class($e), "\n"; }
+"#,
+        &[],
+    );
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(err, "");
+    assert_eq!(
+        out,
+        "DivisionByZeroError\n0\nDivisionByZeroError:Modulo by zero\nDivisionByZeroError:Modulo by zero\n0\n1\nDivisionByZeroError:Modulo by zero\n2:The float NAN is not representable as an int, cast occurred\n8192:Implicit conversion from float NAN to int loses precision\n2:The float NAN is not representable as an int, cast occurred\n8192:Implicit conversion from float NAN to int loses precision\n2:The float INF is not representable as an int, cast occurred\n2:The float -INF is not representable as an int, cast occurred\n8192:Implicit conversion from float 1.5 to int loses precision\nDivisionByZeroError\n2:The float NAN is not representable as an int, cast occurred\n8192:Implicit conversion from float NAN to int loses precision\nquiet=2\nDivisionByZeroError\n"
+    );
+}

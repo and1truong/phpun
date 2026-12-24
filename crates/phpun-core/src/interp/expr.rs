@@ -10563,7 +10563,28 @@ impl<'a> Interp<'a> {
             }
         }
         if let Value::Float(f) = v {
-            if f.fract() != 0.0 && f.is_finite() && *f < i64::MAX as f64 && *f > i64::MIN as f64 {
+            // Zend warns for a non-finite or out-of-range float cast to
+            // int, and NaN additionally gets the implicit precision-loss
+            // deprecation after that warning (mirrors arr_key).
+            if !f.is_finite() || *f >= i64::MAX as f64 || *f < i64::MIN as f64 {
+                let mut werr = None;
+                let i = coerce_float(*f, |m| {
+                    if let Err(e) = self.warn(m) {
+                        werr = Some(e);
+                    }
+                });
+                if let Some(e) = werr {
+                    return Err(e);
+                }
+                if f.is_nan() {
+                    self.deprecated(&format!(
+                        "Implicit conversion from float {} to int loses precision",
+                        format_float_repr(*f)
+                    ))?;
+                }
+                return Ok(i);
+            }
+            if f.fract() != 0.0 {
                 self.deprecated(&format!(
                     "Implicit conversion from float {} to int loses precision",
                     format_float_repr(*f)

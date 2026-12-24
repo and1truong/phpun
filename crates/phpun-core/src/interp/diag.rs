@@ -91,7 +91,7 @@ impl<'a> Interp<'a> {
         }
         // `@` silences the built-in display, never the handler —
         // PHP 8 dispatches it with a reduced error_reporting mask.
-        if self.silence == 0 {
+        if self.silence == 0 && self.error_level & errno != 0 {
             self.diag(level, msg);
         }
         Ok(false)
@@ -107,32 +107,12 @@ impl<'a> Interp<'a> {
         if self.isset_quiet > 0 {
             return Ok(());
         }
-        if self.silence > 0 {
-            return if self.error_handler.is_some() {
-                self.emit_diag("Warning", 2, msg)
-            } else {
-                Ok(())
-            };
-        }
-        if self.error_level & 2 == 0 {
-            return Ok(());
-        }
         self.emit_diag("Warning", 2, msg)
     }
 
     /// Bypass isset/empty/?? quiet — zend still surfaces offset-key
     /// cast warnings there; only `@` silences them.
     pub(in crate::interp) fn warn_ns(&mut self, msg: &str) -> Result<(), PhpError> {
-        if self.silence > 0 {
-            return if self.error_handler.is_some() {
-                self.emit_diag("Warning", 2, msg)
-            } else {
-                Ok(())
-            };
-        }
-        if self.error_level & 2 == 0 {
-            return Ok(());
-        }
         self.emit_diag("Warning", 2, msg)
     }
 
@@ -253,16 +233,6 @@ impl<'a> Interp<'a> {
         if self.isset_quiet > 0 {
             return Ok(());
         }
-        if self.silence > 0 {
-            return if self.error_handler.is_some() {
-                self.emit_diag("Notice", 8, msg)
-            } else {
-                Ok(())
-            };
-        }
-        if self.error_level & 8 == 0 {
-            return Ok(());
-        }
         self.emit_diag("Notice", 8, msg)
     }
 
@@ -279,31 +249,11 @@ impl<'a> Interp<'a> {
         if self.isset_quiet > 0 {
             return Ok(());
         }
-        if self.silence > 0 {
-            return if self.error_handler.is_some() {
-                self.emit_diag("Deprecated", 8192, msg)
-            } else {
-                Ok(())
-            };
-        }
-        if self.error_level & 8192 == 0 {
-            return Ok(());
-        }
         self.emit_diag("Deprecated", 8192, msg)
     }
 
     /// Bypass isset/empty/?? quiet — offset-key casts still emit.
     pub(in crate::interp) fn deprecated_ns(&mut self, msg: &str) -> Result<(), PhpError> {
-        if self.silence > 0 {
-            return if self.error_handler.is_some() {
-                self.emit_diag("Deprecated", 8192, msg)
-            } else {
-                Ok(())
-            };
-        }
-        if self.error_level & 8192 == 0 {
-            return Ok(());
-        }
         self.emit_diag("Deprecated", 8192, msg)
     }
 
